@@ -1,10 +1,10 @@
 #![allow(warnings)]
-use std::ffi::{c_int, c_void};
 use std::io::{self, Read};
 
 use crate::audio::audio_buffer::AudioBuffer;
 use crate::ffi::poll::Pfds;
 use crate::ffi::sndio::{Sio, sio_par};
+use crate::ffi::stdin::set_stdin_non_blocking;
 
 mod audio {
   pub mod audio_buffer;
@@ -13,17 +13,11 @@ mod audio {
 mod ffi {
   pub mod poll;
   pub mod sndio;
+  pub mod stdin;
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-  /* set stdin non-blocking */
-  unsafe {
-    let flags = libc::fcntl(libc::STDIN_FILENO, libc::F_GETFL);
-    if flags < 0 || libc::fcntl(libc::STDIN_FILENO, libc::F_SETFL, flags | libc::O_NONBLOCK) < 0 {
-      return Err("Failed to set stdin non-blocking".into());
-    }
-  }
-
+  set_stdin_non_blocking()?;
   let mut sio = Sio::open(None)?;
   let mut p = sio_par::new();
   sio.setpar(&mut p)?;
