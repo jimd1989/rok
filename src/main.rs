@@ -5,6 +5,7 @@ use crate::audio::audio_buffer::AudioBuffer;
 use crate::ffi::poll::Pfds;
 use crate::ffi::sndio::{Sio, sio_par};
 use crate::ffi::stdin::set_stdin_non_blocking;
+use crate::parse::stdin_buffer::StdinBuffer;
 
 mod audio {
   pub mod audio_buffer;
@@ -16,8 +17,13 @@ mod ffi {
   pub mod stdin;
 }
 
+mod parse {
+  pub mod stdin_buffer;
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
   set_stdin_non_blocking()?;
+  let mut stdin_buffer = StdinBuffer::new();
   let mut sio = Sio::open(None)?;
   let mut p = sio_par::new();
   sio.setpar(&mut p)?;
@@ -25,24 +31,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
   let mut audio_buffer = AudioBuffer::new(p);
   sio.start()?;
   let mut pfds = Pfds::new(&mut sio);
-
-  let mut stdin = io::stdin();
-  let mut stdin_buf = [0u8; 4096];
-
   loop {
     let polled = pfds.poll(&mut sio)?;
     if (pfds.is_stdin_ready()) {
-      match stdin.read(&mut stdin_buf) {
-        Ok(0) => break,
-        Ok(n) => {
-          println!("stdin ({} bytes): {:?}", n, &stdin_buf[..n]);
-          if stdin_buf[..n].contains(&b'q') {
-            break;
-          }
-        }
-        Err(e) if e.kind() == io::ErrorKind::WouldBlock => {}
-        Err(e) => return Err(e.into()),
-      }
+      stdin_buffer.read();
     }
     let sndio_ready = pfds.is_sndio_ready(&mut sio)?;
     if sndio_ready {
