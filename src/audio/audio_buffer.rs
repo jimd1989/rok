@@ -7,14 +7,22 @@ pub struct AudioBuffer {
 }
 
 impl AudioBuffer {
-    pub fn new(par: sio_par) -> Self {
-        let frames = par.round as usize;
-        let channels = par.pchan as usize;
-        let bps = par.bps as usize;
-        let mix_len = frames * channels;
-        let bytes_len = frames * channels * bps;
-        let mix = vec![0.0; mix_len];
-        let bytes = vec![0u8; bytes_len];
-        Self { par, mix, bytes }
+  pub fn new(par: sio_par) -> Self {
+    let frames = par.round as usize;
+    let channels = par.pchan as usize;
+    let bps = par.bps as usize;
+    let mix_len = frames * channels;
+    let bytes_len = frames * channels * bps;
+    let mix = vec![0.0; mix_len];
+    let bytes = vec![0u8; bytes_len];
+    Self { par, mix, bytes }
+  }
+  pub fn mixdown(&mut self) {
+    for (f, bytes) in self.mix.iter().zip(self.bytes.chunks_exact_mut(2)) {
+      /* dither eventually */
+      let s16 = (f.clamp(-1.0, 1.0) * (i16::MAX as f32)) as i16;
+      let bs = s16.to_le_bytes();
+      bytes.copy_from_slice(&bs);
     }
+  }
 }

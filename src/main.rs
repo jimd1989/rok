@@ -38,6 +38,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let sndio_ready = pfds.is_sndio_ready(&mut sio)?;
     if sndio_ready {
+      audio_buffer.mixdown();
       let written = sio.write(&audio_buffer.bytes)?;
       println!("{}", written);
     }
