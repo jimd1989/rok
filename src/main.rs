@@ -2,6 +2,7 @@
 use std::io::{self, Read};
 
 use crate::audio::audio_buffer::AudioBuffer;
+use crate::audio::osc::Oscs;
 use crate::ffi::poll::Pfds;
 use crate::ffi::sndio::{Sio, sio_par};
 use crate::ffi::stdin::set_stdin_non_blocking;
@@ -9,6 +10,7 @@ use crate::parse::stdin_buffer::StdinBuffer;
 
 mod audio {
   pub mod audio_buffer;
+  pub mod osc;
 }
 
 mod ffi {
