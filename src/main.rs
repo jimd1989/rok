@@ -11,7 +11,9 @@ use crate::parse::stdin_buffer::StdinBuffer;
 mod audio {
   pub mod audio_buffer;
   pub mod dsp;
+  pub mod mixer;
   pub mod osc;
+  pub mod parameter;
   pub mod pitch;
 }
 
