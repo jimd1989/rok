@@ -13,6 +13,10 @@ mod audio {
   pub mod osc;
 }
 
+mod constants {
+  pub mod global;
+}
+
 mod ffi {
   pub mod poll;
   pub mod sndio;

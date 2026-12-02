@@ -1,5 +1,6 @@
 use std::ffi::{CString, c_char, c_int, c_uint, c_void};
 use std::mem::MaybeUninit;
+use crate::constants::global::BLOCK_LEN;
 
 #[repr(C)]
 pub struct sio_hdl {
@@ -100,6 +101,10 @@ impl Sio {
     }
     if (p.rate != RATE) {
       return Err("Error setting rate".to_string())
+    }
+    if ((p.round as usize % BLOCK_LEN) != 0) {
+      /* This is too strict, but it works on my machine™ */
+      return Err("Error setting even buffer size".to_string())
     }
     Ok(())
   }

@@ -24,5 +24,6 @@ impl AudioBuffer {
       let bs = s16.to_le_bytes();
       bytes.copy_from_slice(&bs);
     }
+    self.mix.fill(0.0);
   }
 }
