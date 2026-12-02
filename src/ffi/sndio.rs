@@ -27,7 +27,7 @@ pub struct sio_par {
 }
 
 const BITS: c_uint = 16;
-const PCHAN: c_uint = 2;
+const PCHAN: c_uint = 1;
 const RATE: c_uint = 48000;
 
 impl sio_par {

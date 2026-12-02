@@ -2,7 +2,7 @@
 use std::io::{self, Read};
 
 use crate::audio::audio_buffer::AudioBuffer;
-use crate::audio::osc::Oscs;
+use crate::audio::dsp::Dsp;
 use crate::ffi::poll::Pfds;
 use crate::ffi::sndio::{Sio, sio_par};
 use crate::ffi::stdin::set_stdin_non_blocking;
@@ -10,7 +10,9 @@ use crate::parse::stdin_buffer::StdinBuffer;
 
 mod audio {
   pub mod audio_buffer;
+  pub mod dsp;
   pub mod osc;
+  pub mod pitch;
 }
 
 mod constants {
@@ -37,6 +39,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
   let mut audio_buffer = AudioBuffer::new(p);
   sio.start()?;
   let mut pfds = Pfds::new(&mut sio);
+  let mut dsp = Dsp::new(p.rate);
+  dsp.pitches.set_pitch(0, 440.0);
   loop {
     let polled = pfds.poll(&mut sio)?;
     if (pfds.is_stdin_ready()) {
@@ -44,9 +48,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let sndio_ready = pfds.is_sndio_ready(&mut sio)?;
     if sndio_ready {
+      audio_buffer.render(&mut dsp);
       audio_buffer.mixdown();
       let written = sio.write(&audio_buffer.bytes)?;
-      println!("{}", written);
+      //println!("{}", written);
     }
   }
   sio.stop()?;
