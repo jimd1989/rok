@@ -14,10 +14,16 @@ impl StdinBuffer {
   pub fn read(&mut self) -> Result<usize, String> {
     match self.stdin.read(&mut self.buffer) {
       Ok(n) => {
-        println!("stdin ({} bytes): {:?}", n, &self.buffer[..n]);
+        //println!("stdin ({} bytes): {:?}", n, &self.buffer[..n]);
         Ok(n)
       }
       Err(e) => return Err(e.to_string()),
     }
+  }
+  pub fn read_f32(&mut self) -> Result<f32, String> {
+    /* temporary */
+    let n = self.read()?;
+    let s = std::str::from_utf8(&self.buffer[..n]).map_err(|e| e.to_string())?;
+    s.trim().parse::<f32>().map_err(|e| e.to_string())
   }
 }

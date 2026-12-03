@@ -46,7 +46,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
   loop {
     let polled = pfds.poll(&mut sio)?;
     if (pfds.is_stdin_ready()) {
-      stdin_buffer.read();
+      //stdin_buffer.read();
+      let v = stdin_buffer.read_f32()?.clamp(0.0, 1.0);
+      dsp.mixer.set_master(v);
     }
     let sndio_ready = pfds.is_sndio_ready(&mut sio)?;
     if sndio_ready {
