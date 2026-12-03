@@ -41,7 +41,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
   let mut audio_buffer = AudioBuffer::new(p);
   sio.start()?;
   let mut pfds = Pfds::new(&mut sio);
-  let mut dsp = Dsp::new(p.rate);
+  let mut dsp = Dsp::new(p.rate, p.pchan);
   dsp.pitches.set_pitch(0, 440.0);
   loop {
     let polled = pfds.poll(&mut sio)?;

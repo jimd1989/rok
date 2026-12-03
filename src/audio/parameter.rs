@@ -2,6 +2,7 @@ use crate::constants::global::BLOCK_LEN;
 
 const ε: f32 = 1e-6;
 
+#[derive(Clone)]
 pub struct Parameters {
   changing: usize,
   coeff: f32,
@@ -36,25 +37,25 @@ impl Parameters {
     let coeff = self.coeff;
     for (((active, current), &target), block) in self.active.iter_mut()
       .zip(self.currents.iter_mut())
-      .zip(self.targets.iter())
-      .zip(self.values.iter_mut()) {
-        if !*active {
-          continue;
-        }
-        let mut state = *current;
-        if (target - state).abs() < ε {
-          state = target;
-          block.fill(target);
-          *active = false;
-          self.changing -= 1;
-        } else {
-          for sample in block.iter_mut() {
-            state += coeff * (target - state);
-            *sample = state;
+        .zip(self.targets.iter())
+        .zip(self.values.iter_mut()) {
+          if !*active {
+            continue;
           }
+          let mut state = *current;
+          if (target - state).abs() < ε {
+            state = target;
+            block.fill(target);
+            *active = false;
+            self.changing -= 1;
+          } else {
+            for sample in block.iter_mut() {
+              state += coeff * (target - state);
+              *sample = state;
+            }
+          }
+          *current = state;
         }
-        *current = state;
-      }
     &self.values
   }
 }
