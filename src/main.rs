@@ -4,7 +4,7 @@ use std::io::{self, Read};
 use crate::audio::audio_buffer::AudioBuffer;
 use crate::audio::dsp::Dsp;
 use crate::ffi::poll::Pfds;
-use crate::ffi::sndio::{Sio, sio_par};
+use crate::ffi::sndio::{Mio, Sio, sio_par};
 use crate::ffi::stdin::set_stdin_non_blocking;
 use crate::parse::stdin_buffer::StdinBuffer;
 
@@ -35,6 +35,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
   set_stdin_non_blocking()?;
   let mut stdin_buffer = StdinBuffer::new();
   let mut sio = Sio::open(None)?;
+  let mut mio = Mio::open(None)?;
   let mut p = sio_par::new();
   sio.setpar(&mut p)?;
   sio.getpar(&mut p)?;

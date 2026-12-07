@@ -2,7 +2,7 @@
 use crate::audio::parameter::Parameters;
 use crate::constants::global::BLOCK_LEN;
 
-const SMOOTH_TIME: f32 = 0.5;
+const SMOOTH_TIME: f32 = 0.75;
 
 pub struct Mixer {
   pchan: usize,

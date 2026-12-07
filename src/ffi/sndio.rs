@@ -8,6 +8,11 @@ pub struct sio_hdl {
 }
 
 #[repr(C)]
+pub struct mio_hdl {
+  _private: [u8; 0],
+}
+
+#[repr(C)]
 #[derive(Copy, Clone, Debug)]
 pub struct sio_par {
   pub bits: c_uint,
@@ -47,6 +52,8 @@ impl sio_par {
 
 const SIO_PLAY: c_uint = 1;
 const SIO_REC: c_uint = 2;
+const MIO_IN: c_uint = 8;
+const MIO_OUT: c_uint = 4;
 
 #[link(name = "sndio")]
 unsafe extern "C" {
@@ -64,6 +71,17 @@ unsafe extern "C" {
     -> c_int;
   fn sio_revents(hdl: *mut sio_hdl, pfd: *mut libc::pollfd) -> c_int;
   fn sio_eof(hdl: *mut sio_hdl) -> c_int;
+  fn mio_open(name: *const c_char, mode: c_uint, nbio: c_int) -> *mut mio_hdl;
+  fn mio_close(hdl: *mut mio_hdl);
+  fn mio_nfds(hdl: *mut mio_hdl) -> c_int;
+  fn mio_pollfd(hdl: *mut mio_hdl, pfd: *mut libc::pollfd, events: c_int)
+    -> c_int;
+  fn mio_revents(hdl: *mut mio_hdl, pfd: *mut libc::pollfd) -> c_int;
+  fn mio_eof(hdl: *mut mio_hdl) -> c_int;
+  fn mio_write(hdl: *mut mio_hdl, addr: *const c_void, nbytes: usize) 
+    -> usize;
+  fn mio_read(hdl: *mut mio_hdl, addr: *mut c_void, nbytes: usize) 
+    -> usize;
 }
 
 pub struct Sio(pub *mut sio_hdl);
@@ -162,5 +180,70 @@ impl Sio {
 impl Drop for Sio {
   fn drop(&mut self) {
     unsafe { sio_close(self.0) };
+  }
+}
+
+pub struct Mio(pub *mut mio_hdl);
+
+impl Mio {
+  pub fn open(dev: Option<&str>)
+    -> Result<Self, String>  {
+    let name = CString::new(dev.unwrap_or("default"))
+      .map_err(|_| "Device name contains null byte".to_string())?;
+    let ptr = unsafe { mio_open(name.as_ptr(), MIO_OUT | MIO_IN, 1) };
+    if ptr.is_null() { 
+      Err("Failed to open MIDI".to_string())
+    } else { 
+      Ok(Mio(ptr))
+    }
+  }
+  pub fn nfds(&mut self) -> usize {
+    (unsafe { mio_nfds(self.0) } as usize)
+  }
+  pub fn pollfd(&mut self, pfds: &mut [libc::pollfd], events: i16) 
+    -> Result<usize, String> {
+    let n = unsafe { mio_pollfd(self.0, pfds.as_mut_ptr(), events as i32) };
+    if n < 0 {
+      Err("mio_pollfd failed".to_string())
+    } else {
+      Ok(n as usize)
+    }
+  }
+  pub fn revents(&mut self, pfds: &mut [libc::pollfd]) -> Result<i32, String> {
+    let rev = unsafe { mio_revents(self.0, pfds.as_mut_ptr()) };
+    if rev < 0 {
+      Err("mio_revents failed".to_string())
+    } else {
+      Ok(rev)
+    }
+  }
+  fn eof(&mut self) -> i32 {
+    (unsafe { mio_eof(self.0) })
+  }
+  pub fn write(&mut self, buf: &[u8]) -> Result<usize, String> {
+    let ptr = buf.as_ptr() as *const c_void;
+    let n = buf.len();
+    let written = unsafe { mio_write(self.0, ptr, n) };
+    if (written < 1 && self.eof() != 0) {
+      Err("MIDI EOF".to_string())
+    } else {
+      Ok(written)
+    }
+  }
+  pub fn read(&mut self, buf: &mut [u8]) -> Result<usize, String> {
+    let ptr = buf.as_mut_ptr() as *mut c_void;
+    let n = buf.len();
+    let read_bytes = unsafe { mio_read(self.0, ptr, n) };
+    if read_bytes < 1 && self.eof() != 0 {
+      Err("MIDI EOF".to_string())
+    } else {
+      Ok(read_bytes)
+    }
+  }
+}
+
+impl Drop for Mio {
+  fn drop(&mut self) {
+    unsafe { mio_close(self.0) };
   }
 }
