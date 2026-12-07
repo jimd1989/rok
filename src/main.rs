@@ -41,11 +41,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
   sio.getpar(&mut p)?;
   let mut audio_buffer = AudioBuffer::new(p);
   sio.start()?;
-  let mut pfds = Pfds::new(&mut sio);
+  let mut pfds = Pfds::new(&mut sio, &mut mio);
   let mut dsp = Dsp::new(p.rate, p.pchan);
   dsp.pitches.set_pitch(0, 440.0);
   loop {
-    let polled = pfds.poll(&mut sio)?;
+    let polled = pfds.poll(&mut sio, &mut mio)?;
     if (pfds.is_stdin_ready()) {
       //stdin_buffer.read();
       let v = stdin_buffer.read_f32()?.clamp(0.0, 1.0);
@@ -58,6 +58,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
       let written = sio.write(&audio_buffer.bytes)?;
       //println!("{}", written);
     }
+    //if (pfds.is_midi_in_ready(&mut mio)?) {
+    //  println!("AAAA");
+    //}
   }
   sio.stop()?;
   Ok(())
