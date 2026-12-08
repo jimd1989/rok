@@ -27,7 +27,7 @@ impl Pfds {
     -> Result<i32, String> {
     let sio_nfds = sio.pollfd(&mut self.pfds[SNDIO_IDX..], libc::POLLOUT)?;
     let mio_offset = SNDIO_IDX + self.sio_nfds;
-    let mio_mask = libc::POLLIN | libc::POLLOUT;
+    let mio_mask = libc::POLLIN;
     let mio_nfds = match mio {
       Some(ω) => ω.pollfd(&mut self.pfds[mio_offset..], mio_mask)?,
       None => 0,
@@ -63,15 +63,6 @@ impl Pfds {
       Err("MIDI disconnected".to_string())
     } else {
       Ok((rev & libc::POLLIN) != 0)
-    }
-  }
-  pub fn is_midi_out_ready(&mut self, mio: &mut Mio) -> Result<bool, String> {
-    let mio_offset = SNDIO_IDX + self.sio_nfds;
-    let rev = mio.revents(&mut self.pfds[mio_offset..])? as i16;
-    if (rev & libc::POLLHUP) != 0 {
-      Err("MIDI disconnected".to_string())
-    } else {
-      Ok((rev & libc::POLLOUT) != 0)
     }
   }
 }

@@ -17,7 +17,7 @@ impl MidiBuffer {
       if bytes_read == 0 {
         return Ok(())
       }
-      println!("read {} MIDI bytes", bytes_read);
+      //println!("read {} MIDI bytes", bytes_read);
     }
   }
 }
