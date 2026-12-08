@@ -43,6 +43,7 @@ impl sio_par {
       sio_initpar(par.as_mut_ptr());
       par.assume_init()
     };
+    p.appbufsz = 240; /* try small; likely overwritten */
     p.bits = BITS;
     p.pchan = PCHAN;
     p.rate = RATE;
