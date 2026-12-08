@@ -3,16 +3,15 @@ use std::io::{self, Read};
 
 use crate::audio::audio_buffer::AudioBuffer;
 use crate::audio::dsp::Dsp;
-use crate::audio::midi_buffer::MidiBuffer;
 use crate::ffi::poll::Pfds;
 use crate::ffi::sndio::{Mio, Sio, sio_par};
 use crate::ffi::stdin::set_stdin_non_blocking;
+use crate::parse::midi_buffer::MidiBuffer;
 use crate::parse::stdin_buffer::StdinBuffer;
 
 mod audio {
   pub mod audio_buffer;
   pub mod dsp;
-  pub mod midi_buffer;
   pub mod mixer;
   pub mod osc;
   pub mod parameter;
@@ -30,6 +29,7 @@ mod ffi {
 }
 
 mod parse {
+  pub mod midi_buffer;
   pub mod stdin_buffer;
 }
 
