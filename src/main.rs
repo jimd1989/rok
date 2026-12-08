@@ -47,25 +47,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
   let mut pfds = Pfds::new(&mut sio, mio.as_mut());
   let mut dsp = Dsp::new(p.rate, p.pchan);
   dsp.pitches.set_pitch(0, 440.0);
+  let mut vol = 1.0;
   loop {
     let polled = pfds.poll(&mut sio, mio.as_mut())?;
     if (pfds.is_stdin_ready()) {
       let v = stdin_buffer.read_f32()?.clamp(0.0, 1.0);
       dsp.mixer.set_master(v);
     }
+    match mio {
+      Some(ref mut ω) => {
+        if pfds.is_midi_in_ready(ω)? {
+          vol = midi_buffer.read(ω, vol)?;
+          dsp.mixer.set_master(vol);
+        }
+      }
+      None => ()
+    }
     let sndio_ready = pfds.is_sndio_ready(&mut sio)?;
     if sndio_ready {
       audio_buffer.render(&mut dsp);
       audio_buffer.mixdown();
       let written = sio.write(&audio_buffer.bytes)?;
-    }
-    match mio {
-      Some(ref mut ω) => {
-        if pfds.is_midi_in_ready(ω)? {
-          midi_buffer.read(ω)?;
-        }
-      }
-      None => ()
     }
   }
   sio.stop()?;
