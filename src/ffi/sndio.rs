@@ -166,14 +166,21 @@ impl Sio {
     (unsafe { sio_eof(self.0) })
   }
   pub fn write(&mut self, buf: &[u8]) -> Result<usize, String> {
-    let ptr = buf.as_ptr() as *const c_void;
-    let n = buf.len();
-    let written = unsafe { sio_write(self.0, ptr, n) };
-    if (written < 1 && self.eof() != 0) {
-      Err("Audio EOF".to_string())
-    } else {
-      Ok(written)
+    let mut written = 0;
+    while written < buf.len() {
+      let remaining = &buf[written..];
+      let ptr = remaining.as_ptr() as *const c_void;
+      let n = remaining.len();
+      let local_written = unsafe { sio_write(self.0, ptr, n) };
+      if local_written < 1 {
+        if self.eof() != 0 {
+          return Err("Audio EOF".to_string());
+        }
+        break;
+      }
+      written += local_written;
     }
+    Ok(written)
   }
 }
 
