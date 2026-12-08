@@ -187,14 +187,15 @@ pub struct Mio(pub *mut mio_hdl);
 
 impl Mio {
   pub fn open(dev: Option<&str>)
-    -> Result<Self, String>  {
+    -> Result<Option<Self>, String>  {
     let name = CString::new(dev.unwrap_or("default"))
       .map_err(|_| "Device name contains null byte".to_string())?;
     let ptr = unsafe { mio_open(name.as_ptr(), MIO_OUT | MIO_IN, 1) };
     if ptr.is_null() { 
-      Err("Failed to open MIDI".to_string())
+      println!("No MIDI device detected");
+      Ok(None)
     } else { 
-      Ok(Mio(ptr))
+      Ok(Some(Mio(ptr)))
     }
   }
   pub fn nfds(&mut self) -> usize {

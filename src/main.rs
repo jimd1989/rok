@@ -3,6 +3,7 @@ use std::io::{self, Read};
 
 use crate::audio::audio_buffer::AudioBuffer;
 use crate::audio::dsp::Dsp;
+use crate::audio::midi_buffer::MidiBuffer;
 use crate::ffi::poll::Pfds;
 use crate::ffi::sndio::{Mio, Sio, sio_par};
 use crate::ffi::stdin::set_stdin_non_blocking;
@@ -11,6 +12,7 @@ use crate::parse::stdin_buffer::StdinBuffer;
 mod audio {
   pub mod audio_buffer;
   pub mod dsp;
+  pub mod midi_buffer;
   pub mod mixer;
   pub mod osc;
   pub mod parameter;
@@ -40,14 +42,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
   sio.setpar(&mut p)?;
   sio.getpar(&mut p)?;
   let mut audio_buffer = AudioBuffer::new(p);
+  let mut midi_buffer = MidiBuffer::new();
   sio.start()?;
-  let mut pfds = Pfds::new(&mut sio, &mut mio);
+  let mut pfds = Pfds::new(&mut sio, mio.as_mut());
   let mut dsp = Dsp::new(p.rate, p.pchan);
   dsp.pitches.set_pitch(0, 440.0);
   loop {
-    let polled = pfds.poll(&mut sio, &mut mio)?;
+    let polled = pfds.poll(&mut sio, mio.as_mut())?;
     if (pfds.is_stdin_ready()) {
-      //stdin_buffer.read();
       let v = stdin_buffer.read_f32()?.clamp(0.0, 1.0);
       dsp.mixer.set_master(v);
     }
@@ -56,11 +58,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
       audio_buffer.render(&mut dsp);
       audio_buffer.mixdown();
       let written = sio.write(&audio_buffer.bytes)?;
-      //println!("{}", written);
     }
-    //if (pfds.is_midi_in_ready(&mut mio)?) {
-    //  println!("AAAA");
-    //}
+    match mio {
+      Some(ref mut ω) => {
+        if pfds.is_midi_in_ready(ω)? {
+          midi_buffer.read(ω)?;
+        }
+      }
+      None => ()
+    }
   }
   sio.stop()?;
   Ok(())

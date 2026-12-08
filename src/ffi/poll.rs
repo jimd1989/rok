@@ -11,9 +11,9 @@ const STDIN_IDX: usize = 0;
 const SNDIO_IDX: usize = 1;
 
 impl Pfds {
-  pub fn new(sio: &mut Sio, mio: &mut Mio) -> Self {
+  pub fn new(sio: &mut Sio, mut mio: Option<&mut Mio>) -> Self {
     let sio_nfds = sio.nfds();
-    let mio_nfds = mio.nfds();
+    let mio_nfds = mio.as_mut().map(|ω| ω.nfds()).unwrap_or(0);
     let empty = libc::pollfd { fd: -1, events: 0, revents: 0};
     let mut pfds = vec![empty; STDIN_SIZE + sio_nfds + mio_nfds];
     pfds[STDIN_IDX] = libc::pollfd {
@@ -23,11 +23,15 @@ impl Pfds {
     };
     Self { sio_nfds, mio_nfds, pfds }
   }
-  pub fn poll(&mut self, sio: &mut Sio, mio: &mut Mio) -> Result<i32, String> {
+  pub fn poll(&mut self, sio: &mut Sio, mio: Option<&mut Mio>) 
+    -> Result<i32, String> {
     let sio_nfds = sio.pollfd(&mut self.pfds[SNDIO_IDX..], libc::POLLOUT)?;
     let mio_offset = SNDIO_IDX + self.sio_nfds;
     let mio_mask = libc::POLLIN | libc::POLLOUT;
-    let mio_nfds = mio.pollfd(&mut self.pfds[mio_offset ..], mio_mask)?;
+    let mio_nfds = match mio {
+      Some(ω) => ω.pollfd(&mut self.pfds[mio_offset..], mio_mask)?,
+      None => 0,
+    };
     let nfds = (STDIN_SIZE + sio_nfds + mio_nfds) as libc::nfds_t;
     let polled = unsafe { libc::poll(self.pfds.as_mut_ptr(), nfds, -1) };
     if polled < 0 {
