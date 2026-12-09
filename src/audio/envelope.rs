@@ -17,6 +17,7 @@ enum STAGE {
 }
 
 pub struct Envs {
+  time_unit: f32,
   phases: [f32; ENVS_LEN],
   stages: [STAGE; ENVS_LEN],
   start_levels: [f32; ENVS_LEN],
@@ -26,13 +27,14 @@ pub struct Envs {
 
 impl Envs {
   pub fn new(rate: u32) -> Self {
+    let time_unit = 1.0 / (rate as f32);
     let phases = [0.0; ENVS_LEN];
     let stages = [STAGE::Inactive; ENVS_LEN];
     let start_levels = [0.0; ENVS_LEN];
     let n = ENVS_LEN * ENV_PARAMETERS;
     let parameters = Parameters::new(rate, n, SMOOTH_TIME);
     let values = [[0.0; BLOCK_LEN]; ENVS_LEN];
-    Self { phases, stages, start_levels, parameters, values }
+    Self { time_unit, phases, stages, start_levels, parameters, values }
   }
   fn attack(mut θ: f32, parameter: &[f32; BLOCK_LEN], 
     start: f32, output: &mut [f32; BLOCK_LEN]) -> f32 {
@@ -67,6 +69,24 @@ impl Envs {
       θ += p;
     }
     θ
+  }
+  fn set(&mut self, n: usize, stage: STAGE, seconds: f32) {
+    let param_idx = n * ENV_PARAMETERS + stage as usize;
+    let inc = self.time_unit / seconds.max(self.time_unit);
+    self.parameters.set(param_idx, inc);
+  }
+  pub fn set_attack(&mut self, n: usize, seconds: f32) {
+    self.set(n, STAGE::Attack, seconds);
+  }
+  pub fn set_decay(&mut self, n: usize, seconds: f32) {
+    self.set(n, STAGE::Decay, seconds);
+  }
+  pub fn set_sustain(&mut self, n: usize, sustain: f32) {
+    let param_idx = n * ENV_PARAMETERS + STAGE::Sustain as usize;
+    self.parameters.set(param_idx, sustain);
+  }
+  pub fn set_release(&mut self, n: usize, seconds: f32) {
+    self.set(n, STAGE::Release, seconds);
   }
   pub fn on(&mut self, n: usize) {
     let stage = self.stages[n];
