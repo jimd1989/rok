@@ -1,17 +1,5 @@
-use std::array;
-use std::f32::consts::TAU;
-use std::sync::LazyLock;
+use crate::constants::curve::{SINE, WAVETABLE_LEN, WAVETABLE_MOD};
 use crate::constants::global::{BLOCK_LEN, OSCS_LEN};
-
-const WAVETABLE_LEN: usize = 4096;
-const WAVETABLE_MOD: usize = WAVETABLE_LEN - 1;
-
-static SINE: LazyLock<[f32; WAVETABLE_LEN]> = LazyLock::new(|| {
-  array::from_fn(|n| {
-    let phase = (n as f32 / WAVETABLE_LEN as f32) * TAU;
-    phase.sin()
-  })
-});
 
 /* just track phase and inject pitch/mod indices → increment not determined here
  * can be a slice to avoid redundant work

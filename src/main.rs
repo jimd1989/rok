@@ -12,6 +12,7 @@ use crate::parse::stdin_buffer::StdinBuffer;
 mod audio {
   pub mod audio_buffer;
   pub mod dsp;
+  pub mod envelope;
   pub mod mixer;
   pub mod osc;
   pub mod parameter;
@@ -19,6 +20,7 @@ mod audio {
 }
 
 mod constants {
+  pub mod curve;
   pub mod global;
 }
 
