@@ -19,6 +19,7 @@ enum STAGE {
 pub struct Envs {
   phases: [f32; ENVS_LEN],
   stages: [STAGE; ENVS_LEN],
+  start_levels: [f32; ENVS_LEN],
   parameters: Parameters,
   values: [[f32; BLOCK_LEN]; ENVS_LEN],
 }
@@ -27,11 +28,21 @@ impl Envs {
   pub fn new(rate: u32) -> Self {
     let phases = [0.0; ENVS_LEN];
     let stages = [STAGE::Inactive; ENVS_LEN];
-    let prev_stages = [STAGE::Inactive; ENVS_LEN];
+    let start_levels = [0.0; ENVS_LEN];
     let n = ENVS_LEN * ENV_PARAMETERS;
     let parameters = Parameters::new(rate, n, SMOOTH_TIME);
     let values = [[0.0; BLOCK_LEN]; ENVS_LEN];
-    Self { phases, stages, parameters, values }
+    Self { phases, stages, start_levels, parameters, values }
+  }
+  fn attack(mut θ: f32, parameter: &[f32; BLOCK_LEN], 
+    start: f32, output: &mut [f32; BLOCK_LEN]) -> f32 {
+    let span = 1.0 - start;
+    for (p, out) in parameter.iter().zip(output.iter_mut()) {
+      let n = (θ.min(1.0) * (WAVETABLE_MOD as f32)) as usize;
+      *out = start + span * (1.0 - EXP_DECAY[n]);
+      θ += p;
+    }
+    θ
   }
   fn decay(mut θ: f32, parameter: &[f32; BLOCK_LEN], 
     sustain: &[f32; BLOCK_LEN], output: &mut [f32; BLOCK_LEN]) -> f32 {
@@ -45,6 +56,43 @@ impl Envs {
     }
     θ
   }
+  fn sustain(parameter: &[f32; BLOCK_LEN], output: &mut [f32; BLOCK_LEN]) {
+    output.copy_from_slice(parameter);
+  }
+  fn release(mut θ: f32, parameter: &[f32; BLOCK_LEN],
+    start: f32, output: &mut [f32; BLOCK_LEN]) -> f32 {
+    for (p, out) in parameter.iter().zip(output.iter_mut()) {
+      let n = (θ.min(1.0) * (WAVETABLE_MOD as f32)) as usize;
+      *out = start * EXP_DECAY[n];
+      θ += p;
+    }
+    θ
+  }
+  pub fn on(&mut self, n: usize) {
+    let stage = self.stages[n];
+    let current = match stage {
+      STAGE::Inactive => 0.0,
+      _ => {
+        let [.., last] = self.values[n];
+        last
+      }
+    };
+    self.start_levels[n] = current;
+    self.phases[n] = 0.0;
+    self.stages[n] = STAGE::Attack;
+  }
+  pub fn off(&mut self, n: usize) {
+    let stage = self.stages[n];
+    match stage {
+      STAGE::Attack | STAGE::Decay | STAGE::Sustain => {
+        let [.., current] = self.values[n];
+        self.start_levels[n] = current;
+        self.phases[n] = 0.0;
+        self.stages[n] = STAGE::Release;
+      }
+      STAGE::Release | STAGE::Inactive => {}
+    }
+  }
   pub fn render(&mut self) -> &[[f32; BLOCK_LEN]; ENVS_LEN] {
     let parameters = self.parameters.render();
     for (n, θ) in self.phases.iter_mut().enumerate() {
@@ -54,10 +102,16 @@ impl Envs {
       }
       let param_idx = n * ENV_PARAMETERS + stage as usize;
       let parameter = &parameters[param_idx];
-      let mut output = &mut self.values[n];
-      /* should probably have specific A/D/S/R methods here */
+      let output = &mut self.values[n];
       match stage {
-        /* attack is just reverse decay? */
+        STAGE::Attack => {
+          let start = self.start_levels[n];
+          *θ = Self::attack(*θ, parameter, start, output);
+          if *θ >= (1.0 - ε) {
+            self.stages[n] = STAGE::Decay;
+            *θ = 0.0;
+          }
+        }
         STAGE::Decay => {
           let sustain = &parameters[param_idx + 1];
           *θ = Self::decay(*θ, parameter, sustain, output);
@@ -66,10 +120,20 @@ impl Envs {
             *θ = 0.0;
           }
         }
-        /* sustain needs special behavior */
-        /* release should zero output when finished */
-        /* still need to match inactive here */
-        _ => todo!(),
+        STAGE::Sustain => {
+          Self::sustain(parameter, output);
+        }
+        STAGE::Release => {
+          let release_level = self.start_levels[n];
+          *θ = Self::release(*θ, parameter, release_level, output);
+          if *θ >= (1.0 - ε) {
+            self.stages[n] = STAGE::Inactive;
+            *θ = 0.0;
+          }
+        }
+        STAGE::Inactive => {
+          continue;
+        }
       }
     }
     &(self.values)
