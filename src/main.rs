@@ -69,7 +69,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
       Some(ref mut ω) => {
         if pfds.is_midi_in_ready(ω)? {
           let cmds = midi_parser.parse(midi_buffer.read(ω)?)?;
-          eval_cmds(&dsp, &cmds);
+          eval_cmds(&mut dsp, &cmds);
         }
       }
       None => ()
