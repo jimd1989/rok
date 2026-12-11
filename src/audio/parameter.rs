@@ -23,6 +23,9 @@ impl Parameters {
     let values = vec![[0.0; BLOCK_LEN]; n];
     Self { changing, coeff, active, targets, currents, values }
   }
+  pub fn get(&self, n: usize) -> &[f32; BLOCK_LEN] {
+    (&self.values[n])
+  }
   pub fn set(&mut self, n: usize, value: f32) {
     self.targets[n] = value;
     if !self.active[n] {

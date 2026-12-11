@@ -19,7 +19,7 @@ enum STAGE {
 pub struct Envs {
   time_unit: f32,
   phases: [f32; ENVS_LEN],
-  stages: [STAGE; ENVS_LEN],
+  pub stages: [STAGE; ENVS_LEN],
   start_levels: [f32; ENVS_LEN],
   parameters: Parameters,
   values: [[f32; BLOCK_LEN]; ENVS_LEN],
@@ -91,7 +91,7 @@ impl Envs {
   pub fn on(&mut self, n: usize) {
     let stage = self.stages[n];
     let current = match stage {
-      STAGE::Inactive => 0.0,
+      STAGE::Inactive => 0.0, 
       _ => {
         let [.., last] = self.values[n];
         last
@@ -99,7 +99,17 @@ impl Envs {
     };
     self.start_levels[n] = current;
     self.phases[n] = 0.0;
-    self.stages[n] = STAGE::Attack;
+    let attack_idx = n * ENV_PARAMETERS + STAGE::Attack as usize;
+    let decay_idx = n * ENV_PARAMETERS + STAGE::Decay as usize;
+    let attack = self.parameters.get(attack_idx);
+    let decay = self.parameters.get(decay_idx);
+    if attack[0] == 0.0 && decay[0] == 0.0 {
+      self.stages[n] = STAGE::Sustain;
+    } else if attack[0] == 0.0 {
+      self.stages[n] = STAGE::Decay;
+    } else {
+      self.stages[n] = STAGE::Attack;
+    }
   }
   pub fn off(&mut self, n: usize) {
     let stage = self.stages[n];
@@ -108,7 +118,14 @@ impl Envs {
         let [.., current] = self.values[n];
         self.start_levels[n] = current;
         self.phases[n] = 0.0;
-        self.stages[n] = STAGE::Release;
+        let release_idx = n * ENV_PARAMETERS + STAGE::Release as usize;
+        let release = self.parameters.get(release_idx);
+        if release[0] == 0.0 {
+          self.values[n].fill(0.0);
+          self.stages[n] = STAGE::Inactive;
+        } else {
+          self.stages[n] = STAGE::Release;
+        }
       }
       STAGE::Release | STAGE::Inactive => {}
     }

@@ -26,10 +26,14 @@ impl Dsp {
   }
   pub fn render(&mut self) -> &[f32] {
     let env_values = self.envs.render();
-    let mut sines = self.oscs.oscillate(self.pitches.get_pitches(INSTRUMENT_COUNT));
-    for (ev, s) in env_values.iter().zip(sines.iter_mut()) {
-      /* need to temp mix */
+    let sines = self.oscs.oscillate(self.pitches.get_pitches(INSTRUMENT_COUNT));
+    let mut tmp_buf = [[0.0; BLOCK_LEN]; 1];
+    for ((ev, s), t) in env_values[0].iter()
+      .zip(sines[0].iter())
+      .zip(tmp_buf[0].iter_mut()) {
+        /* note on working, but not off */
+        *t = ev * s;
     }
-    return self.mixer.mix(sines);
+    return self.mixer.mix(&tmp_buf);
   }
 }
