@@ -23,6 +23,7 @@ impl MidiBuffer {
       if bytes_read == 4 && self.bytes[3] != 0 {
         return Ok((self.bytes[2] as f32 - 48.0) / 36.0)
       }
+      println!("{:?}", &self.bytes[..bytes_read]);
       return Ok(v);
     }
   }

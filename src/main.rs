@@ -31,7 +31,9 @@ mod ffi {
 }
 
 mod parse {
+  pub mod cmd;
   pub mod midi_buffer;
+  pub mod midi_parser;
   pub mod stdin_buffer;
 }
 

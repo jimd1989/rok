@@ -1,0 +1,45 @@
+use crate::parse::cmd::Cmd;
+use crate::parse::cmd::Cmd::*;
+
+pub struct MidiParser {
+  ch: u8,
+}
+
+const CHAN_MASK: u8 = 15;
+const CMD_MASK: u8 = 240;
+const NOTE_OFF: u8 = 128;
+const NOTE_ON: u8 = 144;
+const MIDI_CLOCK: u8 = 248;
+
+impl MidiParser {
+  pub fn new(user_ch: u32) -> Self {
+    let ch = (user_ch.clamp(1, 16) as u8) - 1;
+    Self { ch }
+  }
+  fn head(buf: &[u8]) -> Result<(u8, &[u8]), String> {
+    let head = buf.first().ok_or("unexpected MIDI EOF".to_string())?;
+    Ok((*head, &buf[1 ..]))
+  }
+  fn parse_cmd<'a>(&'a self, buf: &'a[u8]) 
+    -> Result<(&[u8], Option<Cmd>), String> {
+    let (head, tail) = Self::head(buf)?;
+    if head == MIDI_CLOCK {
+      return Ok((tail, None));
+    }
+    let ch = head & CHAN_MASK;
+    let b0 = head & CMD_MASK;
+    let [b1, b2, ttail @ ..] = tail else {
+      return Err("unexpected MIDI EOF".to_string())
+    };
+    if ch != self.ch {
+      return Ok((ttail, None));
+    }
+    let cmd = match b0 {
+      NOTE_OFF => Some(NoteOff { note: *b1, vel: *b2 }),
+      NOTE_ON if *b2 == 0 => Some(NoteOff { note: *b1, vel: *b2 }),
+      NOTE_ON => Some(NoteOn { note: *b1, vel: *b2 }),
+      _ => None,
+    };
+    Ok((ttail, cmd))
+  }
+}
