@@ -3,10 +3,12 @@ use std::io::{self, Read};
 
 use crate::audio::audio_buffer::AudioBuffer;
 use crate::audio::dsp::Dsp;
+use crate::eval::eval::eval_cmds;
 use crate::ffi::poll::Pfds;
 use crate::ffi::sndio::{Mio, Sio, sio_par};
 use crate::ffi::stdin::set_stdin_non_blocking;
 use crate::parse::midi_buffer::MidiBuffer;
+use crate::parse::midi_parser::MidiParser;
 use crate::parse::stdin_buffer::StdinBuffer;
 
 mod audio {
@@ -22,6 +24,10 @@ mod audio {
 mod constants {
   pub mod curve;
   pub mod global;
+}
+
+mod eval {
+  pub mod eval;
 }
 
 mod ffi {
@@ -47,22 +53,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
   sio.getpar(&mut p)?;
   let mut audio_buffer = AudioBuffer::new(p);
   let mut midi_buffer = MidiBuffer::new();
+  let mut midi_parser = MidiParser::new(4);
   sio.start()?;
   let mut pfds = Pfds::new(&mut sio, mio.as_mut());
   let mut dsp = Dsp::new(p.rate, p.pchan);
   dsp.pitches.set_pitch(0, 440.0);
-  let mut vol = 1.0;
   loop {
     let polled = pfds.poll(&mut sio, mio.as_mut())?;
     if (pfds.is_stdin_ready()) {
+      /* parse cmds here too */
       let v = stdin_buffer.read_f32()?.clamp(0.0, 1.0);
       dsp.mixer.set_master(v);
     }
     match mio {
       Some(ref mut ω) => {
         if pfds.is_midi_in_ready(ω)? {
-          vol = midi_buffer.read(ω, vol)?;
-          dsp.mixer.set_master(vol);
+          let cmds = midi_parser.parse(midi_buffer.read(ω)?)?;
+          eval_cmds(&dsp, &cmds);
         }
       }
       None => ()

@@ -12,15 +12,15 @@ const NOTE_ON: u8 = 144;
 const MIDI_CLOCK: u8 = 248;
 
 impl MidiParser {
-  pub fn new(user_ch: u32) -> Self {
-    let ch = (user_ch.clamp(1, 16) as u8) - 1;
+  pub fn new(user_ch: u8) -> Self {
+    let ch = user_ch.clamp(1, 16) - 1;
     Self { ch }
   }
   fn head(buf: &[u8]) -> Result<(u8, &[u8]), String> {
     let head = buf.first().ok_or("unexpected MIDI EOF".to_string())?;
     Ok((*head, &buf[1 ..]))
   }
-  fn parse_cmd<'a>(&'a self, buf: &'a[u8]) 
+  fn parse_cmd(listen_ch: u8, buf: &[u8]) 
     -> Result<(&[u8], Option<Cmd>), String> {
     let (head, tail) = Self::head(buf)?;
     if head == MIDI_CLOCK {
@@ -31,7 +31,7 @@ impl MidiParser {
     let [b1, b2, ttail @ ..] = tail else {
       return Err("unexpected MIDI EOF".to_string())
     };
-    if ch != self.ch {
+    if ch != listen_ch {
       return Ok((ttail, None));
     }
     let cmd = match b0 {
@@ -41,5 +41,16 @@ impl MidiParser {
       _ => None,
     };
     Ok((ttail, cmd))
+  }
+  pub fn parse(&self, mut buf: &[u8]) -> Result<Vec<Cmd>, String> {
+    let mut cmds = Vec::new();
+    while !buf.is_empty() {
+      let (tail, cmd) = Self::parse_cmd(self.ch, buf)?;
+      if let Some(ω) = cmd {
+        cmds.push(ω);
+      }
+      buf = tail;
+    }
+    Ok(cmds)
   }
 }
