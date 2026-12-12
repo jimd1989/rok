@@ -41,6 +41,7 @@ mod parse {
   pub mod midi_buffer;
   pub mod midi_parser;
   pub mod stdin_buffer;
+  pub mod stdin_parser;
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

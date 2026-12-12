@@ -12,13 +12,14 @@ pub struct Dsp {
   pub mixer: Mixer,
   pub oscs: Oscs,
   pub pitches: Pitches,
-  /* eventually render envelopes, mixers, etc in here too */
 }
 
 impl Dsp {
   pub fn new(rate: u32, pchan: u32) -> Self {
     let mut envs = Envs::new(rate);
+    envs.set_attack(0, 0.5);
     envs.set_sustain(0, 1.0);
+    envs.set_release(0, 1.0);
     let mixer = Mixer::new(rate, pchan, INSTRUMENT_COUNT);
     let oscs = Oscs::new();
     let pitches = Pitches::new(rate);
@@ -31,7 +32,6 @@ impl Dsp {
     for ((ev, s), t) in env_values[0].iter()
       .zip(sines[0].iter())
       .zip(tmp_buf[0].iter_mut()) {
-        /* note on working, but not off */
         *t = ev * s;
     }
     return self.mixer.mix(&tmp_buf);

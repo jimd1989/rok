@@ -9,6 +9,7 @@ const CHAN_MASK: u8 = 15;
 const CMD_MASK: u8 = 240;
 const NOTE_OFF: u8 = 128;
 const NOTE_ON: u8 = 144;
+const SINGLE_BYTE_THRESHOLD: u8 = 244;
 const MIDI_CLOCK: u8 = 248;
 
 impl MidiParser {
@@ -23,7 +24,8 @@ impl MidiParser {
   fn parse_cmd(listen_ch: u8, buf: &[u8]) 
     -> Result<(&[u8], Option<Cmd>), String> {
     let (head, tail) = Self::head(buf)?;
-    if head == MIDI_CLOCK {
+    if head >= SINGLE_BYTE_THRESHOLD {
+      /* ignore single byte messages for now */
       return Ok((tail, None));
     }
     let ch = head & CHAN_MASK;
