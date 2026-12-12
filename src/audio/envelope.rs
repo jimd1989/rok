@@ -16,7 +16,8 @@ enum STAGE {
   Sustain = 2,
   Release = 3,
   Hold = 4,
-  Inactive = 5,
+  Zeroing = 5,
+  Inactive = 6,
 }
 
 impl Sub for STAGE {
@@ -139,24 +140,25 @@ impl Envs {
         let [.., current] = self.values[n];
         self.start_levels[n] = current;
         self.phases[n] = 0.0;
-        let release_idx = n * ENV_PARAMETERS + STAGE::Release as usize;
-        let release = self.parameters.get(release_idx);
-        if release[0] >= STAGE_END_THRESHOLD {
-          self.values[n].fill(0.0);
-          self.stages[n] = STAGE::Inactive;
-        } else {
-          self.stages[n] = STAGE::Release;
-        }
+        self.stages[n] = STAGE::Release;
       }
-      STAGE::Release | STAGE::Inactive => {}
+      STAGE::Release | STAGE::Zeroing | STAGE::Inactive => {}
     }
   }
   pub fn render(&mut self) -> &[[f32; BLOCK_LEN]; ENVS_LEN] {
     let parameters = self.parameters.render();
     for (n, θ) in self.phases.iter_mut().enumerate() {
       let stage = self.stages[n];
-      if stage == STAGE::Inactive {
-        continue;
+      match stage {
+        /* Have to handle all "do nothing" stages before accessing dynamic
+         * parameters like A/D/S/R */
+        STAGE::Inactive => continue,
+        STAGE::Zeroing => {
+          self.values[n].fill(0.0);
+          self.stages[n] = STAGE::Inactive;
+          continue;
+        }
+        _ => {}
       }
       let param_idx = n * ENV_PARAMETERS + stage as usize;
       let parameter = &parameters[param_idx];
@@ -168,7 +170,7 @@ impl Envs {
           if *θ >= STAGE_END_THRESHOLD {
             let decay_offset = STAGE::Decay - STAGE::Attack;
             let decay = &parameters[param_idx + decay_offset];
-            if decay[0] == 0.0 {
+            if decay[0] >= STAGE_END_THRESHOLD {
               self.stages[n] = STAGE::Sustain;
             } else {
               self.stages[n] = STAGE::Decay;
@@ -196,11 +198,11 @@ impl Envs {
           let release_level = self.start_levels[n];
           *θ = Self::release(*θ, parameter, release_level, output);
           if *θ >= STAGE_END_THRESHOLD {
-            self.stages[n] = STAGE::Inactive;
+            self.stages[n] = STAGE::Zeroing;
             *θ = 0.0;
           }
         }
-        STAGE::Inactive => {
+        STAGE::Zeroing | STAGE::Inactive => {
           continue;
         }
       }
