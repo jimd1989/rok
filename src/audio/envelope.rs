@@ -1,10 +1,12 @@
+use std::ops::Sub;
 use crate::audio::parameter::Parameters;
 use crate::constants::curve::{EXP_DECAY, WAVETABLE_MOD};
 use crate::constants::global::BLOCK_LEN;
 
 const ε: f32 = 1e-6;
+const STAGE_END_THRESHOLD: f32 = 1.0 - ε;
 const ENVS_LEN: usize = 16;
-const ENV_PARAMETERS: usize = 4;
+const ENV_PARAMETERS: usize = 5;
 const SMOOTH_TIME: f32 = 2.0;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -13,7 +15,15 @@ enum STAGE {
   Decay = 1,
   Sustain = 2,
   Release = 3,
-  Inactive = 4,
+  Hold = 4,
+  Inactive = 5,
+}
+
+impl Sub for STAGE {
+  type Output = usize;
+  fn sub(self, rhs: Self) -> Self::Output {
+    (self as usize) - (rhs as usize)
+  }
 }
 
 pub struct Envs {
@@ -34,7 +44,16 @@ impl Envs {
     let n = ENVS_LEN * ENV_PARAMETERS;
     let parameters = Parameters::new(rate, n, SMOOTH_TIME);
     let values = [[0.0; BLOCK_LEN]; ENVS_LEN];
-    Self { time_unit, phases, stages, start_levels, parameters, values }
+    let mut envs = Self { 
+      time_unit, phases, stages, start_levels, parameters, values 
+    };
+    for m in 0 .. ENVS_LEN {
+      envs.set_attack(m, 0.0);
+      envs.set_decay(m, 0.0);
+      envs.set_sustain(m, 1.0);
+      envs.set_release(m, 0.0);
+    }
+    envs
   }
   fn attack(mut θ: f32, parameter: &[f32; BLOCK_LEN], 
     start: f32, output: &mut [f32; BLOCK_LEN]) -> f32 {
@@ -103,9 +122,11 @@ impl Envs {
     let decay_idx = n * ENV_PARAMETERS + STAGE::Decay as usize;
     let attack = self.parameters.get(attack_idx);
     let decay = self.parameters.get(decay_idx);
-    if attack[0] == 0.0 && decay[0] == 0.0 {
+    let instant_attack = attack[0] >= STAGE_END_THRESHOLD;
+    let instant_decay = decay[0] >= STAGE_END_THRESHOLD;
+    if instant_attack && instant_decay {
       self.stages[n] = STAGE::Sustain;
-    } else if attack[0] == 0.0 {
+    } else if instant_attack {
       self.stages[n] = STAGE::Decay;
     } else {
       self.stages[n] = STAGE::Attack;
@@ -114,13 +135,13 @@ impl Envs {
   pub fn off(&mut self, n: usize) {
     let stage = self.stages[n];
     match stage {
-      STAGE::Attack | STAGE::Decay | STAGE::Sustain => {
+      STAGE::Attack | STAGE::Decay | STAGE::Hold | STAGE::Sustain => {
         let [.., current] = self.values[n];
         self.start_levels[n] = current;
         self.phases[n] = 0.0;
         let release_idx = n * ENV_PARAMETERS + STAGE::Release as usize;
         let release = self.parameters.get(release_idx);
-        if release[0] == 0.0 {
+        if release[0] >= STAGE_END_THRESHOLD {
           self.values[n].fill(0.0);
           self.stages[n] = STAGE::Inactive;
         } else {
@@ -144,18 +165,29 @@ impl Envs {
         STAGE::Attack => {
           let start = self.start_levels[n];
           *θ = Self::attack(*θ, parameter, start, output);
-          if *θ >= (1.0 - ε) {
-            self.stages[n] = STAGE::Decay;
+          if *θ >= STAGE_END_THRESHOLD {
+            let decay_offset = STAGE::Decay - STAGE::Attack;
+            let decay = &parameters[param_idx + decay_offset];
+            if decay[0] == 0.0 {
+              self.stages[n] = STAGE::Sustain;
+            } else {
+              self.stages[n] = STAGE::Decay;
+            }
             *θ = 0.0;
           }
         }
         STAGE::Decay => {
-          let sustain = &parameters[param_idx + 1];
+          let sustain_offset = STAGE::Sustain - STAGE::Decay;
+          let sustain = &parameters[param_idx + sustain_offset];
           *θ = Self::decay(*θ, parameter, sustain, output);
-          if *θ >= (1.0 - ε) {
+          if *θ >= STAGE_END_THRESHOLD {
             self.stages[n] = STAGE::Sustain;
             *θ = 0.0;
           }
+        }
+        STAGE::Hold => {
+          /* Do special logic here */
+          Self::sustain(parameter, output);
         }
         STAGE::Sustain => {
           Self::sustain(parameter, output);
@@ -163,7 +195,7 @@ impl Envs {
         STAGE::Release => {
           let release_level = self.start_levels[n];
           *θ = Self::release(*θ, parameter, release_level, output);
-          if *θ >= (1.0 - ε) {
+          if *θ >= STAGE_END_THRESHOLD {
             self.stages[n] = STAGE::Inactive;
             *θ = 0.0;
           }
