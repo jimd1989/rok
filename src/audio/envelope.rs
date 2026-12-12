@@ -3,6 +3,9 @@ use crate::audio::parameter::Parameters;
 use crate::constants::curve::{EXP_DECAY, WAVETABLE_MOD};
 use crate::constants::global::BLOCK_LEN;
 
+/* Fuck this module. A maze of state and pointer offsets. Something is probably
+ * still wrong here. */
+
 const ε: f32 = 1e-6;
 const STAGE_END_THRESHOLD: f32 = 1.0 - ε;
 const ENVS_LEN: usize = 16;
@@ -29,6 +32,8 @@ impl Sub for STAGE {
 
 pub struct Envs {
   time_unit: f32,
+  loops: [bool; ENVS_LEN],
+  hard_offs: [bool; ENVS_LEN],
   phases: [f32; ENVS_LEN],
   pub stages: [STAGE; ENVS_LEN],
   start_levels: [f32; ENVS_LEN],
@@ -39,6 +44,8 @@ pub struct Envs {
 impl Envs {
   pub fn new(rate: u32) -> Self {
     let time_unit = 1.0 / (rate as f32);
+    let loops = [false; ENVS_LEN];
+    let hard_offs = [false; ENVS_LEN];
     let phases = [0.0; ENVS_LEN];
     let stages = [STAGE::Inactive; ENVS_LEN];
     let start_levels = [0.0; ENVS_LEN];
@@ -46,7 +53,8 @@ impl Envs {
     let parameters = Parameters::new(rate, n, SMOOTH_TIME);
     let values = [[0.0; BLOCK_LEN]; ENVS_LEN];
     let mut envs = Self { 
-      time_unit, phases, stages, start_levels, parameters, values 
+      loops, hard_offs, time_unit, phases, stages, 
+      start_levels, parameters, values 
     };
     for m in 0 .. ENVS_LEN {
       envs.set_attack(m, 0.0);
@@ -128,37 +136,44 @@ impl Envs {
     };
     self.parameters.set(param_idx, inc); /* set directly */
   }
-  pub fn on(&mut self, n: usize) {
-    let stage = self.stages[n];
-    let current = match stage {
-      STAGE::Inactive | STAGE::Zeroing => 0.0, 
+  fn onn(n: usize, stages: &mut [STAGE; ENVS_LEN], 
+    start_levels: &mut [f32; ENVS_LEN], phases: &mut [f32; ENVS_LEN],
+    values: &[[f32; BLOCK_LEN]; ENVS_LEN], attack: f32, decay: f32,
+    hold: f32) {
+    /* obnoxious env on helper function that allows looping envs without
+     * upsetting the borrow checker */
+    let current = match stages[n] {
+      STAGE::Inactive | STAGE::Zeroing => 0.0,
       _ => {
-        let [.., last] = self.values[n];
+        let [.., last] = values[n];
         last
       }
     };
-    self.start_levels[n] = current;
-    self.phases[n] = 0.0;
-    let attack_idx = n * ENV_PARAMETERS + STAGE::Attack as usize;
-    let decay_idx = n * ENV_PARAMETERS + STAGE::Decay as usize;
-    let hold_idx = n * ENV_PARAMETERS + STAGE::Hold as usize;
-    let attack = self.parameters.get(attack_idx);
-    let decay = self.parameters.get(decay_idx);
-    let hold = self.parameters.get(hold_idx);
-    let instant_attack = attack[0] >= STAGE_END_THRESHOLD;
-    let instant_decay = decay[0] >= STAGE_END_THRESHOLD;
-    let should_hold = hold[0] > ε;
+    start_levels[n] = current;
+    phases[n] = 0.0;
+    let instant_attack = attack >= STAGE_END_THRESHOLD;
+    let instant_decay = decay >= STAGE_END_THRESHOLD;
+    let should_hold = hold > ε;
     if instant_attack && instant_decay {
       if should_hold {
-        self.stages[n] = STAGE::Hold;
+        stages[n] = STAGE::Hold;
       } else {
-        self.stages[n] = STAGE::Sustain;
+        stages[n] = STAGE::Sustain;
       }
     } else if instant_attack {
-      self.stages[n] = STAGE::Decay;
+      stages[n] = STAGE::Decay;
     } else {
-      self.stages[n] = STAGE::Attack;
+      stages[n] = STAGE::Attack;
     }
+  }
+  pub fn on(&mut self, n: usize) {
+    self.hard_offs[n] = false;
+    let base = n * ENV_PARAMETERS;
+    let attack = self.parameters.get(base + STAGE::Attack as usize)[0];
+    let decay = self.parameters.get(base + STAGE::Decay as usize)[0];
+    let hold = self.parameters.get(base + STAGE::Hold as usize)[0];
+    Self::onn(n, &mut self.stages, &mut self.start_levels, &mut self.phases,
+      &self.values, attack, decay, hold);
   }
   pub fn off(&mut self, n: usize) {
     let stage = self.stages[n];
@@ -168,13 +183,18 @@ impl Envs {
         self.start_levels[n] = current;
         self.phases[n] = 0.0;
         self.stages[n] = STAGE::Release;
+        self.hard_offs[n] = true;
       }
       STAGE::Release | STAGE::Zeroing | STAGE::Inactive => {}
     }
   }
+  pub fn set_loop(&mut self, n: usize, should_loop: bool) {
+    self.loops[n] = should_loop;
+  }
   pub fn render(&mut self) -> &[[f32; BLOCK_LEN]; ENVS_LEN] {
     let parameters = self.parameters.render();
-    for (n, θ) in self.phases.iter_mut().enumerate() {
+    for n in 0 .. ENVS_LEN {
+      let θ = &mut self.phases[n];
       let stage = self.stages[n];
       match stage {
         /* Have to handle all "do nothing" stages before accessing dynamic
@@ -227,6 +247,8 @@ impl Envs {
           }
         }
         STAGE::Hold => {
+          /* Could hold just be flattened into sustain with a phase?
+           * And idefinite sustain would have an increment of 0.0? */
           let sustain_offset = STAGE::Hold - STAGE::Sustain;
           let sustain = &parameters[param_idx - sustain_offset];
           *θ = Self::hold(*θ, parameter, sustain, output);
@@ -244,8 +266,18 @@ impl Envs {
           let release_level = self.start_levels[n];
           *θ = Self::release(*θ, parameter, release_level, output);
           if *θ >= STAGE_END_THRESHOLD {
-            self.stages[n] = STAGE::Zeroing;
             *θ = 0.0;
+            if !self.hard_offs[n] && self.loops[n] {
+              let base = n * ENV_PARAMETERS;
+              let attack = parameters[base + STAGE::Attack as usize][0];
+              let decay = parameters[base + STAGE::Decay as usize][0];
+              let hold = parameters[base + STAGE::Hold as usize][0];
+              Self::onn(n, &mut self.stages, &mut self.start_levels,
+                &mut self.phases, &self.values, attack, decay, hold);
+            } else {
+              self.stages[n] = STAGE::Zeroing;
+              self.hard_offs[n] = false;
+            }
           }
         }
         STAGE::Zeroing | STAGE::Inactive => {
