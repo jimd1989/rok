@@ -53,6 +53,7 @@ impl Envs {
       envs.set_decay(m, 0.0);
       envs.set_sustain(m, 1.0);
       envs.set_release(m, 0.0);
+      envs.set_hold(m, 0.0);
     }
     envs
   }
@@ -90,6 +91,16 @@ impl Envs {
     }
     θ
   }
+  fn hold(mut θ: f32, parameter: &[f32; BLOCK_LEN], 
+    sustain: &[f32; BLOCK_LEN], output: &mut [f32; BLOCK_LEN]) -> f32 {
+    for ((p, out), s) in parameter.iter()
+      .zip(output.iter_mut())
+      .zip(sustain.iter()) {
+          *out = *s;
+          θ += p;
+        }
+    θ
+  }
   fn set(&mut self, n: usize, stage: STAGE, seconds: f32) {
     let param_idx = n * ENV_PARAMETERS + stage as usize;
     let inc = self.time_unit / seconds.max(self.time_unit);
@@ -108,10 +119,19 @@ impl Envs {
   pub fn set_release(&mut self, n: usize, seconds: f32) {
     self.set(n, STAGE::Release, seconds);
   }
+  pub fn set_hold(&mut self, n: usize, seconds: f32) {
+    let param_idx = n * ENV_PARAMETERS + STAGE::Hold as usize;
+    let inc = if seconds <= 0.0 {
+      0.0
+    } else {
+      self.time_unit / seconds.max(self.time_unit)
+    };
+    self.parameters.set(param_idx, inc); /* set directly */
+  }
   pub fn on(&mut self, n: usize) {
     let stage = self.stages[n];
     let current = match stage {
-      STAGE::Inactive => 0.0, 
+      STAGE::Inactive | STAGE::Zeroing => 0.0, 
       _ => {
         let [.., last] = self.values[n];
         last
@@ -121,12 +141,19 @@ impl Envs {
     self.phases[n] = 0.0;
     let attack_idx = n * ENV_PARAMETERS + STAGE::Attack as usize;
     let decay_idx = n * ENV_PARAMETERS + STAGE::Decay as usize;
+    let hold_idx = n * ENV_PARAMETERS + STAGE::Hold as usize;
     let attack = self.parameters.get(attack_idx);
     let decay = self.parameters.get(decay_idx);
+    let hold = self.parameters.get(hold_idx);
     let instant_attack = attack[0] >= STAGE_END_THRESHOLD;
     let instant_decay = decay[0] >= STAGE_END_THRESHOLD;
+    let should_hold = hold[0] > ε;
     if instant_attack && instant_decay {
-      self.stages[n] = STAGE::Sustain;
+      if should_hold {
+        self.stages[n] = STAGE::Hold;
+      } else {
+        self.stages[n] = STAGE::Sustain;
+      }
     } else if instant_attack {
       self.stages[n] = STAGE::Decay;
     } else {
@@ -170,8 +197,14 @@ impl Envs {
           if *θ >= STAGE_END_THRESHOLD {
             let decay_offset = STAGE::Decay - STAGE::Attack;
             let decay = &parameters[param_idx + decay_offset];
+            let hold_offset = STAGE::Hold - STAGE::Attack;
+            let hold = &parameters[param_idx + hold_offset];
             if decay[0] >= STAGE_END_THRESHOLD {
-              self.stages[n] = STAGE::Sustain;
+              if hold[0] > ε {
+                self.stages[n] = STAGE::Hold;
+              } else {
+                self.stages[n] = STAGE::Sustain;
+              }
             } else {
               self.stages[n] = STAGE::Decay;
             }
@@ -181,15 +214,28 @@ impl Envs {
         STAGE::Decay => {
           let sustain_offset = STAGE::Sustain - STAGE::Decay;
           let sustain = &parameters[param_idx + sustain_offset];
+          let hold_offset = STAGE::Hold - STAGE::Decay;
+          let hold = &parameters[param_idx + hold_offset];
           *θ = Self::decay(*θ, parameter, sustain, output);
           if *θ >= STAGE_END_THRESHOLD {
-            self.stages[n] = STAGE::Sustain;
+            if hold[0] > ε {
+              self.stages[n] = STAGE::Hold;
+            } else {
+              self.stages[n] = STAGE::Sustain;
+            }
             *θ = 0.0;
           }
         }
         STAGE::Hold => {
-          /* Do special logic here */
-          Self::sustain(parameter, output);
+          let sustain_offset = STAGE::Hold - STAGE::Sustain;
+          let sustain = &parameters[param_idx - sustain_offset];
+          *θ = Self::hold(*θ, parameter, sustain, output);
+          if *θ >= STAGE_END_THRESHOLD {
+            let [.., current] = *output;
+            self.start_levels[n] = current;
+            self.stages[n] = STAGE::Release;
+            *θ = 0.0;
+          }
         }
         STAGE::Sustain => {
           Self::sustain(parameter, output);

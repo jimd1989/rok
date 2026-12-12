@@ -18,8 +18,10 @@ impl Dsp {
   pub fn new(rate: u32, pchan: u32) -> Self {
     let mut envs = Envs::new(rate);
     envs.set_attack(0, 0.5);
-    envs.set_sustain(0, 1.0);
+    envs.set_decay(0, 0.01);
+    envs.set_sustain(0, 0.5);
     envs.set_release(0, 1.0);
+    //envs.set_hold(0, 0.001);
     let mixer = Mixer::new(rate, pchan, INSTRUMENT_COUNT);
     let oscs = Oscs::new();
     let pitches = Pitches::new(rate);
